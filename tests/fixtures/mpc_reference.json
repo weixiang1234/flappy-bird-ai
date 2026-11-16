@@ -1,0 +1,36 @@
+{
+  "max_steps": 600,
+  "records": [
+    {
+      "controller": "mpc",
+      "seed": 42,
+      "steps": 600,
+      "score": 5,
+      "collision_reason": null,
+      "action_sha256": "9ee1219a8c4ccf9a7289400a81dbe6a52fa0cd478cf4481be8f98004c3e95fab",
+      "transition_sha256": "9e443fc3d756f7d8bd993d472fc5afad2624453392659560b407439c6461e593",
+      "plan_sha256": "3cd21bce6f23c26f345f2e3f85c8dd9baf4820610d364507644e1b51c85d01eb"
+    },
+    {
+      "controller": "mpc",
+      "seed": 30000,
+      "steps": 600,
+      "score": 5,
+      "collision_reason": null,
+      "action_sha256": "3619dea821a6ce6daf8861bc4ea547df4c8ed634530a9b332cb72097169c7afa",
+      "transition_sha256": "d305cef3b242f23b4ffe8588cf839593113119179fb9f56d5aff125ec9e406c9",
+      "plan_sha256": "c584f2c6057f4d4d701eebe52dd638abf10f2da0a2e9bca996e6b3bf91053e6c"
+    },
+    {
+      "controller": "mpc",
+      "seed": 30001,
+      "steps": 600,
+      "score": 5,
+      "collision_reason": null,
+      "action_sha256": "f874651580d9b8f596b222f1336713fd8389d7a00e88f43edb0fcc40132fe652",
+      "transition_sha256": "e4f6b920c115a18b8b7d78d8cb427286897183f9b0ad40dacf734bcc0ee800ea",
+      "plan_sha256": "4f055894d0e8b5375028d5f8e74b2c07e135d80ad99077ddeb7be5b7e1115bf7"
+    }
+  ],
+  "reference": "Pre-showcase copied MPC, development seeds only; non-timing traces"
+}

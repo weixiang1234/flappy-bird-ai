@@ -1,9 +1,91 @@
 """Read-only Pygame showcase. The overlay displays the controller's real plan."""
 import pygame
+import math
 from .environment import EnvironmentConfig, EnvironmentState
 
 SIDEBAR_WIDTH = 280
 
+def create_bird_sprite(size=24):
+    """Create an antialiased cartoon bird using Pygame primitives."""
+    scale = 4
+
+    surface = pygame.Surface(
+        (size * scale, size * scale),
+        pygame.SRCALPHA
+    )
+
+    def point(x, y):
+        return (round(x * scale), round(y * scale))
+
+    def rect(x, y, w, h):
+        return pygame.Rect(
+            round(x * scale),
+            round(y * scale),
+            round(w * scale),
+            round(h * scale)
+        )
+
+    # Tail
+    pygame.draw.polygon(
+        surface,
+        (214, 140, 42),
+        [point(6, 12), point(1, 8), point(2, 17)]
+    )
+
+    # Body outline
+    pygame.draw.ellipse(
+        surface,
+        (151, 99, 42),
+        rect(2, 3, 20, 19)
+    )
+
+    # Golden body
+    pygame.draw.ellipse(
+        surface,
+        (255, 204, 72),
+        rect(3, 3, 18, 18)
+    )
+
+    # Body highlight
+    pygame.draw.ellipse(
+        surface,
+        (255, 229, 139),
+        rect(6, 5, 9, 5)
+    )
+
+    # Wing
+    pygame.draw.ellipse(
+        surface,
+        (238, 159, 51),
+        rect(5, 12, 11, 7)
+    )
+
+    # Eye
+    pygame.draw.ellipse(
+        surface,
+        (255, 250, 240),
+        rect(14, 6, 7, 7)
+    )
+
+    # Pupil
+    pygame.draw.circle(
+        surface,
+        (35, 46, 55),
+        point(18, 9),
+        round(1.8 * scale)
+    )
+
+    # Beak
+    pygame.draw.polygon(
+        surface,
+        (232, 125, 43),
+        [point(19, 12), point(23, 13), point(19, 16)]
+    )
+
+    return pygame.transform.smoothscale(
+        surface,
+        (size, size)
+    )
 
 def trajectory_points(diagnostic, config):
     """Post-action plan, projected forward against the current scrolling pipes.
@@ -16,6 +98,69 @@ def trajectory_points(diagnostic, config):
     return [(config.bird_x+config.pipe_speed*config.physics.dt*(r['step']-1),r['y'])
             for r in diagnostic['selected_trajectory'][1:limit+1]]
 
+def draw_smooth_trajectory(surface, points, color):
+    """Draw an antialiased trajectory without modifying predicted points."""
+    if len(points) < 2:
+        return
+
+    scale = 3
+    padding = 9
+
+    left = math.floor(min(p[0] for p in points)) - padding
+    top = math.floor(min(p[1] for p in points)) - padding
+    right = math.ceil(max(p[0] for p in points)) + padding + 1
+    bottom = math.ceil(max(p[1] for p in points)) + padding + 1
+
+    width = right - left
+    height = bottom - top
+
+    canvas = pygame.Surface(
+        (width * scale, height * scale),
+        pygame.SRCALPHA
+    )
+
+    scaled_points = [
+        (
+            round((x - left) * scale),
+            round((y - top) * scale)
+        )
+        for x, y in points
+    ]
+
+    # Subtle translucent halo
+    pygame.draw.lines(
+        canvas,
+        (*color, 45),
+        False,
+        scaled_points,
+        8 * scale
+    )
+
+    # Main trajectory
+    pygame.draw.lines(
+        canvas,
+        (*color, 255),
+        False,
+        scaled_points,
+        2 * scale
+    )
+
+    # Rounded joins
+    for point in scaled_points:
+        pygame.draw.circle(
+            canvas,
+            (*color, 255),
+            point,
+            scale
+        )
+
+    # Downsample for smooth edges
+    smooth = pygame.transform.smoothscale(
+        canvas,
+        (width, height)
+    )
+
+    surface.blit(smooth, (left, top))
 
 class PygameRenderer:
     def __init__(self, config: EnvironmentConfig):
@@ -28,6 +173,9 @@ class PygameRenderer:
         self.font = pygame.font.Font(None,32)
         self.small_font = pygame.font.Font(None,22)
         self.score_font = pygame.font.Font(None,64)
+        self.bird_sprite = create_bird_sprite(
+        round(2 * config.bird_half_size)
+        )
 
     def draw(self, state: EnvironmentState):
         c=self.config;t=self.telemetry
@@ -45,15 +193,49 @@ class PygameRenderer:
             points=trajectory_points(d,c)
             if len(points)>1:
                 color=(13,125,175) if d['predicted_status']=='collision_free_observed_horizon' else (218,126,39)
-                pygame.draw.lines(self.screen,color,False,points,3)
-                for point in points[::5]:pygame.draw.circle(self.screen,color,point,3)
+                draw_smooth_trajectory(
+                    self.screen,
+                    points,
+                    color
+                )
                 # Future flap markers correspond to actual actions in the selected plan.
-                for index,action in enumerate(d['selected_sequence'][1:len(points)],1):
-                    if action:pygame.draw.circle(self.screen,(176,63,117),points[index],4)
-        bird=pygame.Rect(round(c.bird_x-c.bird_half_size),round(state.bird.y-c.bird_half_size),
-                         round(2*c.bird_half_size),round(2*c.bird_half_size))
-        pygame.draw.rect(self.screen,(247,188,61),bird,border_radius=3)
-        pygame.draw.rect(self.screen,(113,78,23),bird,2,border_radius=3)
+                for index, action in enumerate(
+                    d["selected_sequence"][1:len(points)],
+                    1
+                ):
+                    if action:
+                        position = (
+                            round(points[index][0]),
+                            round(points[index][1])
+                        )
+
+                        # Small white outline
+                        pygame.draw.circle(
+                            self.screen,
+                            (245, 250, 255),
+                            position,
+                            3
+                        )
+
+                        # Magenta center
+                        pygame.draw.circle(
+                            self.screen,
+                            (190, 65, 125),
+                            position,
+                            2
+                        )
+        # Draw bird independently of MPC trajectory and flap markers
+        bird = pygame.Rect(
+            round(c.bird_x - c.bird_half_size),
+            round(state.bird.y - c.bird_half_size),
+            round(2 * c.bird_half_size),
+            round(2 * c.bird_half_size)
+        )
+
+        self.screen.blit(
+            self.bird_sprite,
+            bird.topleft
+        )
         pygame.draw.circle(self.screen,(29,43,53),(bird.right-6,bird.top+7),2)
         pygame.draw.line(self.screen,(41,75,87),(0,0),(round(c.width),0),2)
         pygame.draw.line(self.screen,(41,75,87),(0,round(c.height)-1),(round(c.width),round(c.height)-1),2)

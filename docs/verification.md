@@ -26,9 +26,8 @@ the valid prefix are omitted. Future x is a scroll-frame projection, not an extr
 physical dynamic. Rendering and toggling the plan do not request more actions or
 modify state/RNG. Tests compare overlay-on/off actions and simulation snapshots.
 
-The GIF records an actual seeded MPC rollout. It is not a mocked or generated
-trajectory. A dummy display can verify drawing and shutdown, but not human
-keyboard feel or native desktop appearance.
+The README GIF has been replaced with a 12.1-second, 673 × 596 recording of the 
+polished interface. It displays actual gameplay and the MPC prediction overlay. 
 
 ## Evidence scope
 

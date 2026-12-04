@@ -5,7 +5,7 @@ from .environment import EnvironmentConfig, EnvironmentState
 
 SIDEBAR_WIDTH = 280
 
-def create_bird_sprite(size=24):
+def create_bird_sprite(size=24, wing_pose="rest"):
     """Create an antialiased cartoon bird using Pygame primitives."""
     scale = 4
 
@@ -53,11 +53,27 @@ def create_bird_sprite(size=24):
         rect(6, 5, 9, 5)
     )
 
-    # Wing
+    # Wing positions for different flight states
+    wing_shapes = {
+        "up": (6, 6, 10, 12),
+        "rest": (5, 12, 11, 7),
+        "down": (6, 15, 11, 6),
+    }
+
+    x, y, width, height = wing_shapes[wing_pose]
+
+    # Wing outline
+    pygame.draw.ellipse(
+        surface,
+        (164, 106, 38),
+        rect(x, y, width, height)
+    )
+
+    # Wing fill
     pygame.draw.ellipse(
         surface,
         (238, 159, 51),
-        rect(5, 12, 11, 7)
+        rect(x + 1, y + 1, width - 2, height - 2)
     )
 
     # Eye
@@ -162,6 +178,30 @@ def draw_smooth_trajectory(surface, points, color):
 
     surface.blit(smooth, (left, top))
 
+def create_sky_background(width, height):
+    """Create a subtle vertical sky gradient."""
+    background = pygame.Surface((width, height))
+
+    top_color = (224, 243, 250)
+    bottom_color = (207, 231, 244)
+
+    for y in range(height):
+        t = y / max(1, height - 1)
+
+        color = tuple(
+            round(top * (1 - t) + bottom * t)
+            for top, bottom in zip(top_color, bottom_color)
+        )
+
+        pygame.draw.line(
+            background,
+            color,
+            (0, y),
+            (width - 1, y)
+        )
+
+    return background
+
 class PygameRenderer:
     def __init__(self, config: EnvironmentConfig):
         self.config = config
@@ -173,21 +213,81 @@ class PygameRenderer:
         self.font = pygame.font.Font(None,32)
         self.small_font = pygame.font.Font(None,22)
         self.score_font = pygame.font.Font(None,64)
-        self.bird_sprite = create_bird_sprite(
-        round(2 * config.bird_half_size)
+        bird_size = round(2 * config.bird_half_size)
+
+        self.bird_sprites = {
+            pose: create_bird_sprite(bird_size, pose)
+            for pose in ("up", "rest", "down")
+        }
+
+        self.sky_background = create_sky_background(
+            round(config.width),
+            round(config.height)
         )
 
     def draw(self, state: EnvironmentState):
         c=self.config;t=self.telemetry
         self.screen.fill((17,28,42))
         self.screen.set_clip(pygame.Rect(0,0,round(c.width),round(c.height)))
-        self.screen.fill((221,240,247))
+        self.screen.blit(
+            self.sky_background,
+            (0, 0)
+        )
+        # Draw pipes with subtle highlights and shading
         for pipe in state.pipes:
-            top=round(pipe.gap_center-c.gap_size/2);bottom=round(pipe.gap_center+c.gap_size/2)
-            for rect in (pygame.Rect(round(pipe.x),0,round(c.pipe_width),top),
-                         pygame.Rect(round(pipe.x),bottom,round(c.pipe_width),round(c.height)-bottom)):
-                pygame.draw.rect(self.screen,(49,143,101),rect)
-                pygame.draw.rect(self.screen,(25,91,69),rect,2)
+            top = round(pipe.gap_center - c.gap_size / 2)
+            bottom = round(pipe.gap_center + c.gap_size / 2)
+
+            rectangles = (
+                pygame.Rect(
+                    round(pipe.x),
+                    0,
+                    round(c.pipe_width),
+                    top
+                ),
+                pygame.Rect(
+                    round(pipe.x),
+                    bottom,
+                    round(c.pipe_width),
+                    round(c.height) - bottom
+                )
+            )
+
+            for rect in rectangles:
+                # Main pipe body
+                pygame.draw.rect(
+                    self.screen,
+                    (49, 143, 101),
+                    rect
+                )
+
+                # Subtle left highlight
+                if rect.height > 8:
+                    pygame.draw.line(
+                        self.screen,
+                        (105, 188, 145),
+                        (rect.left + 5, rect.top + 3),
+                        (rect.left + 5, rect.bottom - 4),
+                        3
+                    )
+
+                # Subtle right shadow
+                if rect.height > 8:
+                    pygame.draw.line(
+                        self.screen,
+                        (35, 115, 83),
+                        (rect.right - 5, rect.top + 3),
+                        (rect.right - 5, rect.bottom - 4),
+                        3
+                    )
+
+                # Pipe outline
+                pygame.draw.rect(
+                    self.screen,
+                    (25, 91, 69),
+                    rect,
+                    2
+                )
         d=t.get('diagnostic')
         if t.get('show_plan') and not (state.terminated or state.truncated):
             points=trajectory_points(d,c)
@@ -232,10 +332,21 @@ class PygameRenderer:
             round(2 * c.bird_half_size)
         )
 
+        # Select wing pose based on vertical velocity
+        velocity = state.bird.velocity_y
+
+        if velocity < -120:
+            wing_pose = "up"
+        elif velocity > 120:
+            wing_pose = "down"
+        else:
+            wing_pose = "rest"
+
         self.screen.blit(
-            self.bird_sprite,
+            self.bird_sprites[wing_pose],
             bird.topleft
         )
+
         pygame.draw.circle(self.screen,(29,43,53),(bird.right-6,bird.top+7),2)
         pygame.draw.line(self.screen,(41,75,87),(0,0),(round(c.width),0),2)
         pygame.draw.line(self.screen,(41,75,87),(0,round(c.height)-1),(round(c.width),round(c.height)-1),2)

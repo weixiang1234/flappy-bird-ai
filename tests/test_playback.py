@@ -103,9 +103,18 @@ def test_panel_controls_are_context_sensitive_and_render_read_only(manual):
     try:
         renderer.telemetry = game.telemetry("Manual" if manual else "MPC")
         renderer.draw(state)
-        assert any("Paused" in text and "1×" in text for text in labels)
+        # Playback speed and status are displayed separately.
+        assert any("PLAYBACK" in text and "1×" in text for text in labels)
+        assert "Paused" in labels
+
+        # Controls must remain appropriate for the selected mode.
         assert ("SPACE  flap" in labels) == manual
         assert any(text.startswith("T  plan") for text in labels) != manual
-        assert "Sim time" in labels
+
+        # Performance information must remain visible.
+        assert "PERFORMANCE" in labels
+        assert "Time" in labels
+
+        # Rendering must not modify the simulation.
         assert game.env.state == state
     finally: renderer.close()

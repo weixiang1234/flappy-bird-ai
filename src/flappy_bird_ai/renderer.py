@@ -361,34 +361,256 @@ class PygameRenderer:
         self._sidebar(state,t,d)
         pygame.display.flip()
 
-    def _sidebar(self,state,t,d):
-        x=round(self.config.width)+24
-        self._text('FLAPPY BIRD AI',(x,28))
-        self._text(t.get('mode','Model Predictive Control'),(x,64),small=True,color=(86,200,208))
-        self._text(str(state.score),(x,108),font=self.score_font)
-        self._text('PIPES PASSED',(x,164),small=True,color=(158,180,199))
-        elapsed=state.elapsed_steps*self.config.physics.dt
-        for i,(label,value) in enumerate((('Sim time',f'{elapsed:.1f} s'),('Flaps',str(t.get('flaps',0))),
-                    ('Best score',str(t.get('best',0))),('Last action','—' if t.get('action') is None else 'Flap' if t['action'] else 'Coast'))):
-            self._text(label,(x,190+26*i),small=True,color=(158,180,199))
-            self._text(value,(x+134,190+26*i),small=True)
+    def _sidebar(self, state, t, d):
+        """Render a compact dashboard without modifying simulation state."""
+        panel_x = round(self.config.width)
+        card_x = panel_x + 12
+        card_width = SIDEBAR_WIDTH - 24
+        text_x = card_x + 14
+        right_x = card_x + card_width - 14
+
+        white = (238, 244, 250)
+        muted = (158, 180, 199)
+        accent = (86, 200, 208)
+        warning = (247, 188, 61)
+
+        def card(y, height):
+            rect = pygame.Rect(card_x, y, card_width, height)
+            pygame.draw.rect(
+                self.screen, (24, 42, 59), rect, border_radius=10
+            )
+            pygame.draw.rect(
+                self.screen, (41, 63, 80), rect, 1, border_radius=10
+            )
+
+        def metric(label, value, y, color=white):
+            self._text(label, (text_x, y), small=True, color=muted)
+
+            rendered = self.small_font.render(str(value), True, color)
+            self.screen.blit(
+                rendered,
+                (right_x - rendered.get_width(), y)
+            )
+
+        # -------------------------------------------------
+        # Header
+        # -------------------------------------------------
+        self._text("FLAPPY BIRD AI", (text_x, 25))
+
+        self._text(
+            t.get("mode", "Model Predictive Control"),
+            (text_x, 62),
+            small=True,
+            color=accent
+        )
+
+        # -------------------------------------------------
+        # Performance
+        # -------------------------------------------------
+        card(96, 190)
+
+        self._text(
+            "PERFORMANCE",
+            (text_x, 107),
+            small=True,
+            color=accent
+        )
+
+        self._text(
+            str(state.score),
+            (text_x, 125),
+            font=self.score_font
+        )
+
+        self._text(
+            "PIPES PASSED",
+            (text_x, 187),
+            small=True,
+            color=muted
+        )
+
+        pygame.draw.line(
+            self.screen,
+            (51, 75, 94),
+            (text_x, 215),
+            (right_x, 215)
+        )
+
+        elapsed = state.elapsed_steps * self.config.physics.dt
+
+        action = t.get("action")
+        action_name = (
+            "—" if action is None
+            else "Flap" if action
+            else "Coast"
+        )
+
+        # Two-column performance metrics
+        self._text("Time", (text_x, 225), small=True, color=muted)
+        self._text(f"{elapsed:.1f}s", (text_x + 65, 225), small=True)
+
+        self._text("Flaps", (text_x + 128, 225), small=True, color=muted)
+        self._text(
+            str(t.get("flaps", 0)),
+            (right_x - 30, 225),
+            small=True
+        )
+
+        self._text("Best", (text_x, 252), small=True, color=muted)
+        self._text(
+            str(t.get("best", 0)),
+            (text_x + 65, 252),
+            small=True
+        )
+
+        self._text("Action", (text_x + 128, 252), small=True, color=muted)
+
+        rendered_action = self.small_font.render(
+            action_name, True, white
+        )
+        self.screen.blit(
+            rendered_action,
+            (right_x - rendered_action.get_width(), 252)
+        )
+
+        # -------------------------------------------------
+        # MPC Planning
+        # -------------------------------------------------
+        card(296, 178)
+
+        self._text(
+            "MPC PLANNING",
+            (text_x, 307),
+            small=True,
+            color=accent
+        )
+
         if d:
-            self._text(f"MPC {d['horizon']} steps / {d['horizon']*self.config.physics.dt:.2f} s",(x,305),small=True)
-            self._text(f"Feasible {d['feasible_candidates']}/{d['candidate_count']}",(x,330),small=True)
-            self._text(f"Planning {d['planning_seconds']*1000:.2f} ms",(x,355),small=True)
-            margins=[v for v in (d['min_boundary_clearance'],d['min_pipe_clearance']) if v is not None]
-            clearance=f'{min(margins):.1f} px' if margins else 'unknown'
-            self._text('Pred. clearance '+clearance,(x,380),small=True)
-            self._text('Fallback' if d['fallback'] else 'Nominal feasible plan',(x,405),small=True,color=(158,180,199))
-        speed=t.get('speed',1.0)
-        status='Paused' if t.get('paused') else 'Running'
-        self._text(f"Playback  {speed:g}×  ·  {status}",(x,445),small=True,color=(86,200,208))
-        self._text('A / D  speed    P  pause',(x,474),small=True,color=(158,180,199))
-        instruction='SPACE  flap' if t.get('manual') else 'T  plan '+('ON' if t.get('show_plan') else 'OFF')
-        self._text(instruction,(x,501),small=True,color=(158,180,199))
-        if t.get('catching_up') and not t.get('paused'):
-            self._text('Catching up with playback',(x,526),small=True,color=(247,188,61))
-        self._text('R  restart    ESC  quit',(x,552),small=True,color=(158,180,199))
+            horizon = d["horizon"] * self.config.physics.dt
+
+            metric(
+                "Prediction horizon",
+                f"{horizon:.2f} s",
+                334
+            )
+
+            metric(
+                "Feasible candidates",
+                f"{d['feasible_candidates']}/{d['candidate_count']}",
+                361,
+                accent if d["feasible_candidates"] else warning
+            )
+
+            metric(
+                "Planning time",
+                f"{d['planning_seconds'] * 1000:.2f} ms",
+                388
+            )
+
+            margins = [
+                value
+                for value in (
+                    d["min_boundary_clearance"],
+                    d["min_pipe_clearance"]
+                )
+                if value is not None
+            ]
+
+            clearance = (
+                f"{min(margins):.1f} px"
+                if margins else "Unknown"
+            )
+
+            metric(
+                "Pred. clearance",
+                clearance,
+                415
+            )
+
+            pygame.draw.line(
+                self.screen,
+                (51, 75, 94),
+                (text_x, 440),
+                (right_x, 440)
+            )
+
+            status = (
+                "Fallback: limited feasible plan"
+                if d["fallback"]
+                else "Nominal feasible plan"
+            )
+
+            self._text(
+                status,
+                (text_x, 447),
+                small=True,
+                color=warning if d["fallback"] else accent
+            )
+
+        else:
+            self._text(
+                "No MPC plan available",
+                (text_x, 342),
+                small=True,
+                color=muted
+            )
+
+        # -------------------------------------------------
+        # Controls
+        # -------------------------------------------------
+        card(484, 112)
+
+        speed = t.get("speed", 1.0)
+        paused = t.get("paused", False)
+
+        self._text(
+            f"PLAYBACK  {speed:g}×",
+            (text_x, 495),
+            small=True,
+            color=accent
+        )
+
+        status = "Paused" if paused else "Running"
+
+        self._text(
+            status,
+            (right_x - self.small_font.size(status)[0], 495),
+            small=True,
+            color=warning if paused else accent
+        )
+        
+        self._text(
+            "A / D  speed     P  pause",
+            (text_x, 522),
+            small=True,
+            color=muted
+        )
+
+        instruction = (
+            "SPACE  flap"
+            if t.get("manual")
+            else f"T  plan {'ON' if t.get('show_plan') else 'OFF'}"
+        )
+
+        self._text(
+            instruction,
+            (text_x, 548),
+            small=True,
+            color=muted
+        )
+
+        bottom_message = (
+            "Catching up"
+            if t.get("catching_up") and not paused
+            else "R  restart     ESC  quit"
+        )
+
+        self._text(
+            bottom_message,
+            (text_x, 572),
+            small=True,
+            color=warning if bottom_message == "Catching up" else muted
+        )
 
     def _text(self,text,position,*,small=False,font=None,color=(238,244,250)):
         chosen=font or (self.small_font if small else self.font)
